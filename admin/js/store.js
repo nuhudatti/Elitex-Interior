@@ -102,15 +102,19 @@
     },
 
     persistDraft: CMS.debounce(function () {
+      Store.writeDraft();
+    }, 300),
+
+    writeDraft: function () {
       try {
-        Store.draft.updatedAt = new Date().toISOString();
         localStorage.setItem(DRAFT_KEY, JSON.stringify(Store.draft));
       } catch (e) {
         CMS.toast('Draft too large for local storage', 'error');
       }
-    }, 300),
+    },
 
     change: function (opts) {
+      Store.draft.updatedAt = new Date().toISOString();
       Store.persistDraft();
       document.dispatchEvent(new CustomEvent('cms:change', { detail: opts || {} }));
     },

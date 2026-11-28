@@ -1,0 +1,56 @@
+name: Sync committed content to CMS
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - content/content.json
+
+jobs:
+  publish:
+    if: "!contains(github.event.head_commit.message, '[skip cms-sync]')"
+    runs-on: ubuntu-latest
+    concurrency:
+      group: cms-content-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Save and publish committed content
+        env:
+          CMS_API_SECRET: ${{ secrets.CMS_API_SECRET }}
+          CMS_BASE_URL: https://elitex-interior.vercel.app
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+
+          const secret = process.env.CMS_API_SECRET;
+          if (!secret) throw new Error('GitHub Actions secret CMS_API_SECRET is missing.');
+
+          const base = process.env.CMS_BASE_URL.replace(/\/$/, '');
+          const content = JSON.parse(readFileSync('content/content.json', 'utf8'));
+          if (!content || typeof content !== 'object' || !content.site || !content.pages) {
+            throw new Error('Committed content has an invalid shape.');
+          }
+
+          async function request(path, method, body) {
+            const response = await fetch(`${base}${path}`, {
+              method,
+              headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'x-cms-key': secret,
+              },
+              body: JSON.stringify(body),
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok || result.ok !== true) {
+              throw new Error(`CMS request ${path} failed with status ${response.status}.`);
+            }
+          }
+
+          await request('/api/cms/content/draft', 'PUT', { content });
+          await request('/api/cms/content/publish', 'POST', {});
+          console.log(`Published committed content from ${process.env.GITHUB_SHA}.`);
+          NODE

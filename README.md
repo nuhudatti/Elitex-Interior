@@ -1,11 +1,8 @@
 # Elitex Interior — Website + CMS
 
-Luxury interior design website for **Elitex Interior** (Abuja, Nigeria) with a built-in,
-zero-backend content management system. Everything on the public site is managed from
-the Admin Dashboard — no more editing HTML by hand.
-
-Built with **HTML, CSS, vanilla JavaScript, Cloudinary and the GitHub API**. No frameworks,
-no build step, no server. Works on GitHub Pages as-is.
+Luxury interior design website for **Elitex Interior** (Abuja, Nigeria). The public site
+is static HTML/CSS/JavaScript, with a Next.js CMS on Vercel and Neon PostgreSQL for
+durable drafts, published content, accounts, and sessions. Cloudinary hosts media.
 
 ---
 
@@ -17,12 +14,13 @@ no build step, no server. Works on GitHub Pages as-is.
 ├── project2.html         Showcase gallery 2 (extended)
 ├── reviews.html          Client reviews & testimonials
 ├── content/
-│   └── content.json      ★ Single source of truth for ALL site content
+│   └── content.json      Published fallback snapshot and GitHub publishing payload
 ├── js/
 │   └── site.js           Public runtime: hydration, lazy loading, Cloudinary
 │                         optimization, SEO injection, live-preview bridge
 ├── css/
 │   └── site.css          Shared public styles (skeletons, lazy media)
+├── cms/                  Next.js CMS/API, Neon schema, auth and publishing
 ├── admin/                ★ Admin Dashboard (open /admin/ in your browser)
 │   ├── index.html        App shell (login, sidebar, topbar, palette)
 │   ├── css/admin.css     Design system
@@ -41,31 +39,40 @@ no build step, no server. Works on GitHub Pages as-is.
 
 ## How it works
 
-1. All content lives in `content/content.json`.
-2. Each public page is a styled shell; `js/site.js` fetches the JSON and renders
-   navigation, hero, galleries, testimonials, reviews, contact info, footer, SEO
-   meta tags — everything.
-3. The Admin Dashboard edits a **draft** copy (saved in your browser instantly).
-4. **Live Preview** shows the draft in a real page with zero refresh.
-5. **Publish** commits the JSON (plus `sitemap.xml` / `robots.txt`) to GitHub via
-   the API. GitHub Pages redeploys the live site automatically in ~1 minute.
+1. Public pages request published content from the Vercel API (`/api/content`); the checked-in
+  `content/content.json` is the fallback snapshot.
+2. The Next.js CMS at `cms/` stores drafts and published content in Neon. Its publish endpoint
+  commits the same published JSON to GitHub using a server-only `GITHUB_TOKEN`.
+3. The older static `/admin/` remains browser-based: its unpublished draft and settings are
+  local to that browser. When it commits `content/content.json`, GitHub Actions syncs that
+  committed content into the CMS.
+4. Configure the GitHub Actions secret `CMS_API_SECRET` to the same value as Vercel's
+  `CMS_API_SECRET`. Set Vercel's `GITHUB_TOKEN` to a fine-grained token with Contents read/write;
+  optionally set `GITHUB_REPOSITORY` and `GITHUB_BRANCH` (defaults: this repository and `main`).
+5. Publishing from either dashboard updates the Neon published document, which is what the live
+  public pages currently render. Drafts in the old `/admin/` are not shared across browsers.
 
 ## First-time setup (5 minutes)
 
-1. **Open the dashboard** — visit `/admin/` on your site (or a local server, see below).
-   Create your owner account (name + password). This account exists per browser.
-2. **Connect GitHub** — Settings → Publishing:
-   - Repository: `nuhudatti/Elitex-Interior` (or wherever the site lives)
-   - Create a **fine-grained personal access token** at GitHub → Settings →
-     Developer settings → Fine-grained tokens, scoped to this repository only,
-     with **Contents: Read and write**. Paste it and Save. It's stored encrypted
-     with your password and never leaves your browser.
-   - Click **Test connection**.
-3. **Connect Cloudinary** — Settings → Cloudinary:
+1. **Configure Vercel** with `DATABASE_URL`, `DIRECT_URL`, `CMS_API_SECRET`, and
+  `GITHUB_TOKEN`. The GitHub token must be fine-grained, scoped to this repository,
+  and granted **Contents: Read and write**. Keep it server-side; do not use a
+  `NEXT_PUBLIC_` variable.
+2. **Configure GitHub Actions** with a secret named `CMS_API_SECRET` matching the
+  Vercel value. This lets commits from the legacy static dashboard update the
+  protected CMS API without putting the machine key in browser code.
+3. **Sign in to the Next.js CMS** at `/login` on the Vercel deployment. Bootstrap
+  the first owner using the configured CMS bootstrap endpoint or script.
+4. **Connect Cloudinary** — Settings → Cloudinary:
    - Cloud name: `dpdmb5t1l` (already filled in)
    - Create an **unsigned upload preset**: Cloudinary console → Settings →
      Upload → Upload presets → *Add upload preset* → Signing mode **Unsigned** → Save.
      Paste the preset name. Now you can upload straight from the dashboard.
+
+The root `/admin/` is the older browser-only dashboard. Its account, session, draft,
+and settings storage are browser-scoped. Its GitHub token is decrypted in the browser
+and sent directly to GitHub, so use the Next.js CMS and server-side token for the
+production workflow when possible.
 
 ## Everyday use
 
@@ -124,10 +131,13 @@ won't work because the browser blocks `fetch` of content.json.)
 
 ## Security notes
 
-- Passwords are never stored — only PBKDF2 verifier hashes (150k iterations).
-- The GitHub token is AES-GCM encrypted with a key derived from your password.
-- Sessions expire after a configurable idle timeout (default 30 min).
-- Every dashboard action is recorded in the Audit Log.
+- The Next.js CMS stores password hashes and server-side sessions in Neon; its session
+  cookie is HttpOnly. Its GitHub token is a server-only Vercel environment variable.
+- The old `/admin/` stores users, drafts, and settings in browser storage. Its GitHub
+  token is decrypted in browser memory and sent directly to GitHub; prefer the Next.js CMS.
+- The old dashboard's idle timeout defaults to 30 minutes. The Next CMS uses database
+  sessions and its configured idle-timeout policy.
+- CMS actions are recorded in the database audit log; legacy dashboard logs are local.
 - `/admin/` is excluded from search engines via robots.txt and meta noindex.
 - Roles: **owner** (everything) and **editor** (content & media only).
 

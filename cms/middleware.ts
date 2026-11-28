@@ -3,7 +3,15 @@ import type { NextRequest } from 'next/server';
 
 const SESSION_COOKIE = 'elitex_session';
 
-const PUBLIC_PREFIXES = ['/login', '/api/health', '/api/content', '/api/media', '/api/auth/login', '/api/auth/bootstrap'];
+const PUBLIC_PREFIXES = [
+  '/login',
+  '/api/health',
+  '/api/content',
+  '/api/media',
+  '/api/reviews',
+  '/api/auth/login',
+  '/api/auth/bootstrap',
+];
 
 function isPublicPage(pathname: string) {
   return PUBLIC_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));

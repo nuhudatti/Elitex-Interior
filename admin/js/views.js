@@ -1388,8 +1388,8 @@
           ]).then(function () {
             CMS.store.markPublished();
             CMS.store.audit('publish', msg);
-            CMS.toast('Published! Live site updates in ~1 minute.', 'success');
-            CMS.app.notify('Site published — "' + msg + '"');
+            CMS.toast('GitHub commit created; live CMS sync is running.', 'success');
+            CMS.app.notify('Content committed; live CMS sync started — "' + msg + '"');
             CMS.app.rerender();
           }).catch(function (err) {
             CMS.toast((err && err.message) || 'Publish failed', 'error');

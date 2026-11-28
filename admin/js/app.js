@@ -359,6 +359,10 @@
 
   /* ---------------- start ---------------- */
   document.addEventListener('DOMContentLoaded', function () {
+    window.addEventListener('beforeunload', function () {
+      if (CMS.store.draft) CMS.store.writeDraft();
+    });
+
     CMS.store.load()
       .then(function () { App.boot(); })
       .catch(function (err) {
