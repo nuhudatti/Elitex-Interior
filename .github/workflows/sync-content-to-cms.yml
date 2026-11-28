@@ -28,10 +28,24 @@ jobs:
           const secret = process.env.CMS_API_SECRET;
           if (!secret) throw new Error('GitHub Actions secret CMS_API_SECRET is missing.');
 
-          const base = process.env.CMS_BASE_URL.replace(/\/$/, '');
+          const configuredBase = new URL(process.env.CMS_BASE_URL);
+          const base = `${configuredBase.protocol}//${configuredBase.host}${configuredBase.pathname.replace(/\/$/, '')}`;
+          const cmsHostname = configuredBase.hostname;
           const content = JSON.parse(readFileSync('content/content.json', 'utf8'));
           if (!content || typeof content !== 'object' || !content.site || !content.pages) {
             throw new Error('Committed content has an invalid shape.');
+          }
+
+          function safeDiagnostic(value) {
+            let safe = String(value ?? '');
+            if (secret) safe = safe.split(secret).join('[REDACTED]');
+            return safe
+              .replace(/\bBearer\s+\S+/gi, 'Bearer [REDACTED]')
+              .replace(/\b(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]+/gi, '[REDACTED]')
+              .replace(/\b(postgres(?:ql)?:\/\/)[^\s"'<>]+/gi, '$1[REDACTED]')
+              .replace(/("[^"]*(?:secret|token|password|api[_-]?key|credential|database[_-]?url|direct[_-]?url|connection[_-]?string)[^"]*"\s*:\s*")[^"]*(")/gi, '$1[REDACTED]$2')
+              .replace(/\b(?:[A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|API_KEY|DATABASE_URL|DIRECT_URL|CREDENTIAL|CONNECTION_STRING)[A-Z0-9_]*|authorization|x-cms-key)\b\s*[:=]\s*["']?[^\s,"';}]+/gi, '[REDACTED]')
+              .slice(0, 2000);
           }
 
           async function request(path, method, body) {
@@ -44,8 +58,26 @@ jobs:
               },
               body: JSON.stringify(body),
             });
-            const result = await response.json().catch(() => ({}));
+            const responseBody = await response.text().catch(() => '');
+            let result = {};
+            try {
+              result = JSON.parse(responseBody) || {};
+            } catch {}
             if (!response.ok || result.ok !== true) {
+              const responseId =
+                response.headers.get('x-vercel-id') ||
+                response.headers.get('x-vercel-request-id') ||
+                response.headers.get('x-request-id') ||
+                '';
+              console.error(JSON.stringify({
+                cmsHostname,
+                path,
+                method,
+                status: response.status,
+                statusText: safeDiagnostic(response.statusText),
+                responseId: safeDiagnostic(responseId),
+                body: safeDiagnostic(responseBody),
+              }));
               throw new Error(`CMS request ${path} failed with status ${response.status}.`);
             }
           }
